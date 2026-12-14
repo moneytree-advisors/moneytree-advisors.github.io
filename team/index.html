@@ -1,0 +1,72 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>MONEYTREE ADVISORS | Client Portal Inbox</title>
+<link href="https://fonts.googleapis.com/css2?family=Oswald:wght@500;600&family=Montserrat:wght@400;500;600&display=swap" rel="stylesheet">
+<style>
+:root{--bg:#0b0b0c;--card:#151517;--line:#2a2a2e;--gold:#c9a24a;--txt:#f2f2f2;--mut:#9a9aa2}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--txt);font:14px/1.5 Montserrat,sans-serif}
+h1,h2,h3{font-family:Oswald,sans-serif;letter-spacing:.04em;text-transform:uppercase;margin:0}
+header{display:flex;justify-content:space-between;align-items:center;padding:18px 28px;border-bottom:1px solid var(--gold)}
+header h1{font-size:20px}header h1 span{color:var(--gold)}
+main{max-width:1180px;margin:0 auto;padding:24px}
+.card{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:20px;margin-bottom:16px}
+input{width:100%;padding:11px 12px;margin:6px 0 12px;background:#0f0f11;border:1px solid var(--line);border-radius:8px;color:var(--txt);font:inherit}
+button{background:var(--gold);color:#000;border:0;border-radius:8px;padding:10px 16px;font:600 13px Montserrat;cursor:pointer}
+button.ghost{background:transparent;color:var(--gold);border:1px solid var(--gold)}
+.mut{color:var(--mut)}.row{display:flex;gap:12px;align-items:center;flex-wrap:wrap}
+.login{max-width:400px;margin:60px auto}
+.grid{display:grid;grid-template-columns:320px 1fr;gap:16px}
+.client{padding:12px;border:1px solid var(--line);border-radius:10px;margin-bottom:8px;cursor:pointer}
+.client.on,.client:hover{border-color:var(--gold)}
+.steps{display:flex;gap:6px;flex-wrap:wrap;margin:10px 0 4px}.step{font-size:11px;padding:4px 9px;border-radius:20px;border:1px solid var(--line);color:var(--mut)}
+.step.done{background:rgba(201,162,74,.15);border-color:var(--gold);color:var(--gold)}
+table{width:100%;border-collapse:collapse}td,th{padding:8px 6px;border-bottom:1px solid var(--line);text-align:left;font-size:13px}th{color:var(--mut);font-weight:500}
+a{color:var(--gold)}.err{color:#ff8a80}
+</style></head><body>
+<header><h1>MONEYTREE <span>ADVISORS</span> · Client Portal Inbox</h1><div id="who" class="mut"></div></header>
+<main id="app"></main>
+<script type="module">
+import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
+const sb = createClient("https://sfohpfyvfvbowlbzzyoz.supabase.co","sb_publishable_KSPBZvW5aSId8l88di06iA_60Ybs5ey");
+const app=document.getElementById("app"), who=document.getElementById("who");
+const esc=s=>String(s??"").replace(/[&<>"]/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]));
+const fmt=t=>new Date(t).toLocaleString();
+function loginView(msg=""){
+  who.innerHTML="";
+  app.innerHTML=`<div class="card login"><h2>Team sign in</h2><p class="mut">Staff only. Client uploads and progress from the client portal.</p>
+  <label>Email<input id="em" type="email"></label><label>Password<input id="pw" type="password"></label>
+  <div class="row"><button id="si">Sign in</button><button class="ghost" id="su">Create staff login</button></div><p id="msg" class="mut">${esc(msg)}</p></div>`;
+  const v=()=>[document.getElementById("em").value.trim(),document.getElementById("pw").value];
+  document.getElementById("si").onclick=async()=>{const[e,p]=v();const{error}=await sb.auth.signInWithPassword({email:e,password:p});if(error)loginView(error.message);else boot();};
+  document.getElementById("su").onclick=async()=>{const[e,p]=v();const{error}=await sb.auth.signUp({email:e,password:p});loginView(error?error.message:"Check your email and click the confirm link, then sign in here. Your access is switched on by the admin.");};
+}
+function lead(rows){ // newest outbox
+  let ob=rows.find(r=>r.key==="mta-portal-outbox");let L=null,profile=null;
+  try{for(const e of JSON.parse(ob?.value||"[]")){if(!L&&e.lead)L=e.lead;if(!profile&&e.kind==="profile")profile=e;}}catch{}
+  return {L,profile};
+}
+function steps(L){const s=[["Organizer",L?.qDone],["Docs sent",L?.sentAt],["Our review",L?.review],["Proposal",L?.proposal],["Signed",L?.letter||L?.consents],["Deposit / done",L?.done]];
+  return `<div class="steps">${s.map(([n,d])=>`<span class="step ${d?"done":""}">${n}</span>`).join("")}</div>`;}
+async function boot(){
+  const {data:{user}}=await sb.auth.getUser(); if(!user) return loginView();
+  who.innerHTML=`${esc(user.email)} · <a href="#" id="so">Sign out</a>`; document.getElementById("so").onclick=async e=>{e.preventDefault();await sb.auth.signOut();loginView();};
+  const st=await sb.from("staff").select("role").eq("user_id",user.id).maybeSingle();
+  if(!st.data){app.innerHTML=`<div class="card"><h2>Waiting for access</h2><p class="mut">Your login works, but the admin hasn't switched on your access yet. Send them this ID:</p><p><code>${esc(user.id)}</code></p></div>`;return;}
+  app.innerHTML=`<p class="mut">Loading…</p>`;
+  const [S,F]=await Promise.all([sb.from("portal_state_latest").select("*").limit(5000),sb.from("portal_files").select("*").order("created_at",{ascending:false}).limit(1000)]);
+  if(S.error||F.error){app.innerHTML=`<p class="err">${esc((S.error||F.error).message)}</p>`;return;}
+  const groups={};for(const r of S.data){const k=(r.client_key||"?")+"|"+r.device_id;(groups[k]??={state:[],files:[],last:0}).state.push(r);groups[k].last=Math.max(groups[k].last,+new Date(r.created_at));}
+  for(const f of F.data){const k=(f.client_key||"?")+"|"+f.device_id;(groups[k]??={state:[],files:[],last:0}).files.push(f);groups[k].last=Math.max(groups[k].last,+new Date(f.created_at));}
+  const list=Object.entries(groups).sort((a,b)=>b[1].last-a[1].last).map(([k,g])=>{const {L,profile}=lead(g.state);return{k,g,L,name:(profile?.name||L?.name||g.state.find(x=>x.client_key)?.client_key||"Unknown").toUpperCase(),email:profile?.email||L?.email||""};});
+  if(!list.length){app.innerHTML=`<div class="card"><h2>No client activity yet</h2><p class="mut">Uploads and progress from the client portal appear here.</p></div>`;return;}
+  app.innerHTML=`<div class="grid"><div id="l"></div><div id="d"></div></div>`;
+  const L=document.getElementById("l"),D=document.getElementById("d");
+  const show=i=>{const c=list[i];[...L.children].forEach((e,j)=>e.classList.toggle("on",j===i));
+    D.innerHTML=`<div class="card"><h2>${esc(c.name)}</h2><div class="mut">${esc(c.email)} · portal account ${esc(c.k.split("|")[0])} · last activity ${fmt(c.g.last)}</div>${steps(c.L)}</div>
+    <div class="card"><h3>Documents (${c.g.files.length})</h3>${c.g.files.length?`<table><tr><th>File</th><th>Size</th><th>Received</th><th></th></tr>${c.g.files.map(f=>`<tr><td>${esc(f.name)}</td><td>${Math.round((f.size||0)/1024)} KB</td><td>${fmt(f.created_at)}</td><td><a href="#" data-p="${esc(f.storage_path)}">Open</a></td></tr>`).join("")}</table>`:`<p class="mut">No documents yet.</p>`}</div>
+    <div class="card"><h3>Saved portal data</h3><table><tr><th>Item</th><th>Updated</th></tr>${c.g.state.map(s=>`<tr><td>${esc(s.key.replace(/^mta-portal[.-]?/,""))}</td><td>${fmt(s.created_at)}</td></tr>`).join("")}</table></div>`;
+    D.querySelectorAll("a[data-p]").forEach(a=>a.onclick=async e=>{e.preventDefault();const{data,error}=await sb.storage.from("client-docs").createSignedUrl(a.dataset.p,300);if(data)window.open(data.signedUrl,"_blank");else alert(error.message);});};
+  L.innerHTML=list.map((c,i)=>`<div class="client" data-i="${i}"><b>${esc(c.name)}</b><div class="mut">${esc(c.email)}</div><div class="mut">${c.g.files.length} docs · ${fmt(c.g.last)}</div></div>`).join("");
+  L.querySelectorAll(".client").forEach(e=>e.onclick=()=>show(+e.dataset.i)); show(0);
+}
+sb.auth.onAuthStateChange(()=>{}); boot();
+</script></body></html>
