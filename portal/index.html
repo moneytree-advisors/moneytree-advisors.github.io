@@ -106,9 +106,10 @@
   // ---- demo picker only with ?demo=1 (remembered for the tab)
   try{ if(/[?&]demo=1/.test(location.search)) origSet.call(ss,"mta-sync.demo","1");
        if(ss.getItem("mta-sync.demo")!=="1"){ var st=document.createElement("style"); st.textContent='[aria-label="Demo accounts"],#login-accounts{display:none!important}'; document.head.appendChild(st);} }catch(e){}
-  // ---- GHL email links: ?n=Name&e=email -> portal invite (new client template p1)
+  // ---- GHL email links: ?n=Name&e=email -> portal invite (stable client id from email)
   try{ var q=new URLSearchParams(location.search); if(q.get("e")&&!q.get("invite")){
-       var inv=btoa(encodeURIComponent(JSON.stringify({clientId:"p1",name:(q.get("n")||"").trim(),email:q.get("e").trim().toLowerCase()})));
+       var em0=q.get("e").trim().toLowerCase(),h0=5381;for(var i0=0;i0<em0.length;i0++)h0=((h0*33)^em0.charCodeAt(i0))>>>0;
+       var inv=btoa(encodeURIComponent(JSON.stringify({clientId:"c-"+h0.toString(36),name:(q.get("n")||"").trim(),email:q.get("e").trim().toLowerCase()})));
        history.replaceState({},"",location.pathname+"?invite="+inv+location.hash);} }catch(e){}
   // ---- auth session
   function sess(){try{return JSON.parse(ls.getItem("mta-sync.session")||"null");}catch(e){return null;}}
