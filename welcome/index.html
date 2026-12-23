@@ -51,6 +51,16 @@ footer{margin-top:40px;color:#66748f;font-size:12px;line-height:1.6}
 <script>
 (function(){
 var q=new URLSearchParams(location.search),go=document.getElementById('go');
+// clients who haven't booked (?v=start, or a plain link from a text) get the returning-client wording
+if(q.get('v')==='start'||!q.get('e')){
+ document.querySelector('.lede').textContent="Welcome back! Watch this 2-minute walkthrough, then open your portal to start your 2026 tax return.";
+ var st=document.querySelectorAll('.step span:last-child');
+ st[1].textContent="Open your Engagement Portal and create your password with the email address where you got our message. The portal is new, so your old login won't work.";
+ st[2].textContent="Finish the Get Started steps and upload your documents. Then book your Review.";
+ document.querySelector('a.btn.secondary').style.display='none';
+ document.querySelector('.faq details p').textContent="This portal is new, so your old login won't work. Create a new password first. Already did? Choose Forgot password on the sign-in page. Still stuck? Text HELP to 954-388-9716 and we'll get you in.";
+}
+q.delete('v');
 var u=new URL(go.getAttribute('href'),location.href);q.forEach(function(v,k){u.searchParams.set(k,v)});go.href=u.pathname+u.search;
 var n=(q.get('n')||'').trim().split(/\s+/)[0];if(n){document.getElementById('nm').innerHTML=', <span>'+n.replace(/[<>&"]/g,'').toUpperCase()+'</span>.'}
 var v=document.getElementById('v'),seen=false;
